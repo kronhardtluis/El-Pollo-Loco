@@ -1,11 +1,13 @@
 //#region Imports
 import { ImageHub } from "../js/imagehub.js";
 import { IntervalHub } from "../js/intervalhub.js";
+import { Soundhub } from "../js/soundhub.js";
 import { LEVEL1 } from "../levels/level1.js";
 import { Bottle } from "./bottle.class.js";
 import { Character } from "./character.class.js";
 import { Chicken } from "./chicken.class.js";
 import { Coins } from "./coins.class.js";
+import { Endboss } from "./endboss.class.js";
 import { hudNumbers } from "./hud-numbers.class.js";
 import { Keyboard } from "./keyboard.class.js";
 import { Statusbar } from "./status-bar.class.js";
@@ -58,6 +60,7 @@ export class World {
     currentImage = 0;
     bottleCounter = 0;
     coinCounter = 0;
+    static cutscene = false;
     //#endregion
 
     constructor(canvas) {
@@ -66,6 +69,13 @@ export class World {
         this.draw();
         this.setWorld();
         IntervalHub.startInterval(this.run, 1000 / 60);
+        // this.playLevelMusic();
+    }
+
+    playLevelMusic() {
+        const loop = Soundhub.game.loop;
+        loop.loop = true;
+        loop.play();
     }
 
     setWorld() {
@@ -74,15 +84,15 @@ export class World {
 
     // Sammlung der dauerhaften Checks
     run = () => {
+        Soundhub.syncVolume();
         this.checkCharacterCollisions();
         this.checkBottle();
         if (this.throwableObjects.length > 0) {
             this.checkBottleCollision();
         }
         this.checkCollectables();
-        this.healthNumber.value = this.character.energy / 20;
-        this.coinNumber.value = this.coinCounter;
-        this.bottleNumber.value = this.bottleCounter;
+        this.updateBars();
+        this.updateCharacterXOnEndboss();
     };
 
     //#region Collisions
@@ -92,6 +102,10 @@ export class World {
             if (this.jumpOnAliveChicken(enemy)) {
                 this.backbounce(enemy);
                 enemy.die();
+                this.character.vulnerable = false;
+                setTimeout(() => {
+                    this.character.vulnerable = true;
+                }, 48);
             } else if (this.hitByAliveChicken(enemy)) {
                 this.character.hit(20);
                 this.healthbar.setPercentage(
@@ -118,6 +132,7 @@ export class World {
 
     hitByAliveChicken(enemy) {
         return (
+            this.character.vulnerable &&
             this.character.isColliding(enemy) &&
             !this.character.isHurt() &&
             !enemy.isDead
@@ -129,13 +144,14 @@ export class World {
             if (this.collectConditions(collectable, i)) {
                 if (collectable instanceof Coins) {
                     this.collectCoin(i);
+                    collectable.collected = true;
                 }
                 if (this.bottleCollectConditions(collectable)) {
                     this.bottleCounter++;
                     this.setBottlebar();
+                    collectable.collected = true;
                     collectable.setCollectTimer();
                 }
-                collectable.collected = true;
             }
         });
     }
@@ -184,6 +200,21 @@ export class World {
             }
         }
     }
+
+    updateBars() {
+        this.healthNumber.value = this.character.energy / 20;
+        this.coinNumber.value = this.coinCounter;
+        this.bottleNumber.value = this.bottleCounter;
+    }
+
+    updateCharacterXOnEndboss() {
+        const endboss = this.level.enemies.find(
+            (enemy) => enemy instanceof Endboss,
+        );
+        if (endboss) {
+            endboss.characterX = this.character.x;
+        }
+    }
     //#endregion
 
     // Werfen der Flasche + Cooldown
@@ -205,9 +236,7 @@ export class World {
     }
 
     throwingConditions() {
-        return (
-            Keyboard.SPACE && !this.cooldown && this.bottleCounter > 0
-        );
+        return Keyboard.SPACE && !this.cooldown && this.bottleCounter > 0;
     }
 
     setBottlebar() {

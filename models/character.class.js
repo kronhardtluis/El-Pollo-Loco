@@ -1,9 +1,11 @@
 //#region Imports
 import { ImageHub } from "../js/imagehub.js";
 import { IntervalHub } from "../js/intervalhub.js";
+import { Soundhub } from "../js/soundhub.js";
 import { Keyboard } from "./keyboard.class.js";
 import { MovableObject } from "./moveable-object.class.js";
 import { UPGRADES } from "./upgrades.js";
+import { World } from "./world.class.js";
 //#endregion
 
 // für anyKey (Space-taste ein Ticket)
@@ -29,6 +31,7 @@ export class Character extends MovableObject {
     idleDate = 0;
     frameCount = 0;
     energy;
+    vulnerable = true;
     // #endregion
 
     constructor() {
@@ -49,9 +52,30 @@ export class Character extends MovableObject {
     // tot-abfrage + Spring-/Laufanimation
     animate = () => {
         // if (this.energy == 0) {
-        // IntervalHub.stopAllIntervals();
-        // IntervalHub.startInterval(this.playAnimation(ImageHub.character.dead), 100);                 // stoppt alle Intervalle wenn tot
-        // } else {
+        //     IntervalHub.stopAllIntervals();
+        //     IntervalHub.startInterval(this.playAnimation(ImageHub.character.dead), 100);                   // stoppt alle Intervalle wenn tot
+        // } else
+        if (!World.cutscene) {
+            this.characterMovement();
+            this.getRealFrame();
+            this.determineAnimation();
+            this.idleTimeout();
+            this.world.camera_x = -this.x + 100;
+        } else {
+            this.getRealFrame();
+            this.determineAnimation();
+        }
+        this.vulnerability();
+        if(World.cutscene && Keyboard.SKIP) this.skipCutscene();
+    };
+
+    skipCutscene() {
+                const entrance = Soundhub.boss.entrance
+                const entranceTime = entrance.duration - 2;
+                entrance.currentTime = entranceTime;
+    }
+
+    characterMovement() {
         if (Keyboard.RIGHT && this.x < this.world.level.levelEndX + 90) {
             this.moveRight(UPGRADES.speed);
             this.otherDirection = false;
@@ -63,17 +87,24 @@ export class Character extends MovableObject {
         if (Keyboard.UP && !this.isAboveGround()) {
             this.jump(UPGRADES.jumpStrength);
         }
-        if (this.anyKey()) {
+        if (this.movementKeys()) {
             this.resetIdle();
         }
-        this.getRealFrame();
-        this.determineAnimation();
-        this.idleTimeout();
-        this.world.camera_x = -this.x + 100;
-        // }
-    };
+    }
 
-    anyKey() {
+    vulnerability() {
+        if (World.cutscene) {
+            this.vulnerable = false;
+            if (Soundhub.boss.entrance.ended) {
+                World.cutscene = false;
+                setTimeout(() => {
+                    this.vulnerable = true;
+                }, 2000);
+            }
+        }
+    }
+
+    movementKeys() {
         return Keyboard.UP || Keyboard.LEFT || Keyboard.RIGHT || Keyboard.SPACE;
     }
 
@@ -106,7 +137,7 @@ export class Character extends MovableObject {
                 if (!this.isAboveGround()) {
                     this.speedY = 0;
                 }
-            } else if (Keyboard.RIGHT || Keyboard.LEFT) {
+            } else if ((Keyboard.RIGHT || Keyboard.LEFT) && !World.cutscene) {
                 this.playAnimation(ImageHub.character.walk);
             } else {
                 this.doingNothing = true;
